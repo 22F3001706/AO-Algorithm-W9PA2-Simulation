@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AO* step by step simulation</title>
+<style>
+:root{color-scheme:dark;--bg:#111214;--card:#1c1e22;--node:#22252a;--text:#eeeeee;--dim:#9a9fa8;--mark:#6aaeff;--solved:#81c784;--now:#ffb74d;--bad:#ff8a80}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,sans-serif}
+main{max-width:1200px;margin:0 auto;padding:16px}
+h1{font-size:22px}h2{font-size:18px}
+button{font:inherit;padding:6px 16px;margin-right:6px;border:1px solid var(--dim);border-radius:8px;background:var(--node);color:var(--text);cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+.legend{font-size:13px;display:flex;gap:16px;flex-wrap:wrap;margin-top:10px}
+#info,.card{background:var(--card);border-radius:10px;padding:12px 16px}
+svg{width:100%;height:auto;display:block}
+.split{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+.panel{background:var(--card);border-radius:10px;padding:12px}
+.panel #info{background:var(--node);margin-top:12px;min-height:220px}
+@media (max-width:760px){.split{grid-template-columns:minmax(0,1fr)}}
+.q{background:var(--card);border-radius:10px;padding:12px 16px;margin:12px 0}
+.q p{margin:0 0 8px;white-space:pre-line}
+.q small{color:var(--dim);display:block;margin-bottom:6px}
+input{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--dim);background:var(--node);color:var(--text);width:260px;max-width:100%;margin-right:6px}
+.fb{margin-top:8px}.fb.ok{color:var(--solved)}.fb.no{color:var(--bad)}
+.fb span{color:var(--text)}
+</style>
+</head>
+<body>
+<main>
+<h1>AO* search: step by step</h1>
+<p>Edge cost is 2. Numbers in circles are heuristic estimates; double circles are primitive nodes with actual costs. An arc joins an AND branch. Use the buttons or the left and right arrow keys.</p>
+
+<div class="split" id="sim">
+<div class="panel"><svg id="g" viewBox="0 0 680 650" role="img" aria-label="AND-OR graph that updates at each AO* step"></svg></div>
+<div class="panel">
+<button id="bk">Back</button><button id="nx">Next</button><button id="rs">Restart</button>
+<p><strong id="st" aria-live="polite"></strong></p>
+<div class="legend">
+<span style="color:var(--mark)">Blue: marked edge</span>
+<span style="color:var(--solved)">Green: solved</span>
+<span style="color:var(--now)">Amber: just expanded</span>
+<span style="color:var(--dim)">Dashed: not seen yet</span>
+</div>
+<div id="info"></div>
+</div>
+</div>
+
+<h2>Practice questions</h2>
+<p>Type your answer with no spaces, dots or brackets, then press Check. If it is wrong, you get a clue about the likely mistake and a button that opens the matching step of the simulation. <strong id="score"></strong></p>
+<div id="quiz"></div>
+
+<h2>The algorithm</h2>
+<ol>
+<li>Start at S and follow marked edges to an unexpanded, unsolved node. In an AND branch, pick the child with the higher value (ties: alphabetical order).</li>
+<li>Expand it. Primitive children are solved immediately.</li>
+<li>Cost of an OR option = child value + edge cost. Cost of an AND option = sum of that over all its children.</li>
+<li>The node takes the smallest option. Mark it.</li>
+<li>If every child in the marked option is solved, the node is solved.</li>
+<li>Repeat steps 3 to 5 for the parents, up to S.</li>
+<li>Repeat until S is solved.</li>
+</ol>
+<div class="card">
+<strong>Note:</strong> AO* guarantees the cheapest solution only if the heuristic never overestimates. Here C is overestimated, so AO* returns cost 70 although a solution through C costs 50.<br>
+"Nodes on marked paths" here follows the course convention, which also counts marks lower in the graph (such as B to E and F).
+</div>
+</main>
+<script>
+const P={S:[420,40],A:[220,40],B:[260,165],C:[385,240],D:[520,210],E:[50,175],F:[145,340],G:[280,410],H:[445,440],I:[600,370],J:[105,540],K:[330,590],L:[555,590]};
+const h={S:32,A:20,B:36,C:74,D:60,E:30,F:56,G:26,H:24,I:36,J:50,K:20,L:40};
+const prim=['E','J','K','L'];
+const E=['SA','SB','SC','SD','AE','BE','BF','CG','CH','DH','DI','FJ','GJ','GK','HK','HL','IL'];
+const arcs=[['S','A','B'],['B','E','F'],['C','G','H'],['D','H','I']];
+const T=[
+{x:'',t:'Start',v:{},m:[],seen:'S',sv:'',i:'We only know S and its guess, 32.<br>Press Next to expand S.'},
+{x:'S',t:'Step 1: expand S',v:{S:60},m:['SA','SB'],seen:'SABCD',sv:'',i:'Why S: it is the start node.<br>A and B = (20+2) + (36+2) = 60<br>C = 74+2 = 76<br>D = 60+2 = 62<br>S takes the smallest, 60. Mark A and B.'},
+{x:'B',t:'Step 2: expand B',v:{S:62,B:90},m:['SD','BE','BF'],seen:'SABCDEF',sv:'E',i:'Why B: in the marked AND pair, B (36) is higher than A (20).<br>B = (30+2) + (56+2) = 90<br>S options: A and B = 22+92 = 114, C = 76, D = 62<br>S = 62. The mark moves to D.'},
+{x:'D',t:'Step 3: expand D',v:{S:66,B:90,D:64},m:['SD','BE','BF','DH','DI'],seen:'SABCDEFHI',sv:'E',i:'Why D: S now points to D.<br>D = (24+2) + (36+2) = 64<br>S options: 114, 76, 64+2 = 66<br>S = 66.'},
+{x:'I',t:'Step 4: expand I',v:{S:72,B:90,D:70,I:42},m:['SD','BE','BF','DH','DI','IL'],seen:'SABCDEFHIL',sv:'ELI',i:'Why I: in the AND pair under D, I (36) is higher than H (24).<br>I = 40+2 = 42. L is primitive, so I is solved.<br>D = 26+44 = 70<br>S options: 114, 76, 72<br>S = 72.'},
+{x:'H',t:'Step 5: expand H',v:{S:70,B:90,D:68,I:42,H:22},m:['SD','BE','BF','DH','DI','IL','HK'],seen:'SABCDEFHILK',sv:'ELIKHDS',i:'Why H: it is the only unsolved node under D.<br>H = min(20+2, 40+2) = 22, through K. H is solved.<br>D = 24+44 = 68, solved.<br>S options: 114, 76, 70. S = 70, solved. Stop.'}];
+let n=0;
+const $=id=>document.getElementById(id), g=$('g');
+function el(tag,a,txt){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in a)e.setAttribute(k,a[k]);if(txt!==undefined)e.textContent=txt;g.appendChild(e);}
+function pt(a,b,d){const[x,y]=P[a],[u,w]=P[b],l=Math.hypot(u-x,w-y);return[x+(u-x)*d/l,y+(w-y)*d/l];}
+function draw(){
+const s=T[n];g.replaceChildren();
+E.forEach(k=>{const[a,b]=k,p=pt(a,b,30),q=pt(b,a,30),m=s.m.includes(k),seen=s.seen.includes(a)&&s.seen.includes(b);
+el('line',{x1:p[0],y1:p[1],x2:q[0],y2:q[1],style:`stroke:var(${m?'--mark':'--dim'});stroke-width:${m?4:1.5};opacity:${m||seen?1:0.3}`});});
+arcs.forEach(([a,b,c])=>{const p=pt(a,b,58),q=pt(a,c,58),mx=(p[0]+q[0])/2,my=(p[1]+q[1])/2,[x,y]=P[a],l=Math.hypot(mx-x,my-y);
+el('path',{d:`M${p[0]} ${p[1]} Q${x+(mx-x)*72/l} ${y+(my-y)*72/l} ${q[0]} ${q[1]}`,style:'fill:none;stroke:var(--dim);stroke-width:2'});});
+for(const k in P){const[x,y]=P[k],seen=s.seen.includes(k),sv=s.sv.includes(k),ex=s.x===k;
+const col=ex?'var(--now)':sv?'var(--solved)':'var(--dim)';
+el('circle',{cx:x,cy:y,r:30,style:`fill:var(--node);stroke:${col};stroke-width:${ex||sv?4:1.5};${seen?'':'stroke-dasharray:4 4;opacity:.5'}`});
+if(prim.includes(k))el('circle',{cx:x,cy:y,r:24,style:`fill:none;stroke:${col};stroke-width:1.5`});
+el('text',{x:x,y:y+6,'text-anchor':'middle',style:`font-size:17px;font-weight:600;fill:var(${seen?'--text':'--dim'})`},s.v[k]??h[k]);
+el('text',{x:x-40,y:y-22,'text-anchor':'middle',style:'font-size:16px;fill:var(--text)'},k);}
+$('st').textContent=s.t;$('info').innerHTML=s.i;
+$('bk').disabled=n===0;$('nx').disabled=n===T.length-1;
+}
+function go(i){n=Math.max(0,Math.min(T.length-1,i));draw();}
+$('nx').onclick=()=>go(n+1);$('bk').onclick=()=>go(n-1);$('rs').onclick=()=>go(0);
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')go(n+1);if(e.key==='ArrowLeft')go(n-1);});
+draw();
+
+const LIST='Answer format: X,Y,Z', NUM='Answer format: 4,1,4';
+const Q=[
+{q:'The initial cost of S is 32, after expanding S the revised cost of S is __________ .',f:'Answer format: a number',a:['60']},
+{q:'After expanding S, the children that are marked by AO* are __________ .\nEnter a list of node labels in ASCENDING order.',f:LIST,a:['A,B']},
+{q:'What is the 2nd node expanded by AO*? Use tie-breakers to select the 2nd node.',f:'Answer format: X',a:['B']},
+{q:'After the 2nd node is expanded, that node is revised and the change is propagated to S.\nEnter the cost of the 2nd node and the revised cost of S.',f:'Answer format: 16,17',a:['90,62']},
+{q:'After the 2nd node is expanded, list the nodes that remain on marked paths.\nEnter the labels in ASCENDING order.',f:LIST,a:['D,E,F','D,E,F,S']},
+{q:'Starting with S, list the nodes in the order they are expanded by AO*. Primitive nodes are not expanded.',f:LIST,a:['S,B,D,I,H']},
+{q:'For each node listed in the previous question, determine its value after its expansion.',f:NUM,a:['60,90,64,42,22']},
+{q:'List the value of the root S after every expansion.',f:NUM,a:['60,62,66,72,70']},
+{q:'List the nodes in the solution found by AO*.\nEnter the labels in ASCENDING order.',f:LIST,a:['D,H,I,K,L,S']},
+{q:'When AO* finds a solution and is about to terminate, what are the nodes that remain on marked paths?\nEnter the labels in ASCENDING order.',f:LIST,a:['D,E,F,H,I,K,L,S','D,E,F,H,I,K,L']}
+];
+const ORDER='Right nodes, wrong order. Use alphabetical order.';
+
+function diagnose(i,v){
+ const u=v.split(','), c=Q[i].a[0].split(',');
+ const extra=u.filter(x=>!c.includes(x)), miss=c.filter(x=>!u.includes(x));
+ const has=(l,n)=>l.some(x=>n.includes(x));
+ const say=(t,s)=>({t,s});
+ if(i===0){
+  const m={'32':'That is the initial guess. Expanding S replaces it with a value calculated from its children.',
+  '56':'You added A and B but left out the edge cost of 2 on each edge.',
+  '58':'An AND option has two edges, so add the edge cost twice.',
+  '62':'That is the cost through D. Compare all three options. Which is smallest?',
+  '76':'That is the cost through C. S takes the smallest option.',
+  '22':'You used only A. The arc means A and B must both be solved.',
+  '38':'You used only B. The arc means A and B must both be solved.',
+  '70':'That is the final value of S. The question asks for the value right after expanding S.'};
+  return say(m[v]||'Calculate all three options (the arc pair, C, D), adding 2 for every edge, then take the smallest.',1);
+ }
+ if(i===2){
+  const m={S:'S is the 1st node expanded. Which one comes next?',
+  A:'A and B are in the same AND pair. Tie-breaker 2 says to take the higher cost first.',
+  D:'D is the 3rd node. Right after expanding S, the mark is not on D yet.',
+  C:'C is not on the marked option, so AO* does not open it.'};
+  return say(m[v]||'Follow the marked option from S. In an AND pair, pick the child with the higher cost.',1);
+ }
+ if(i===3){
+  if(u.length!==2)return say("Give exactly two numbers: the 2nd node's cost, then the cost of S.",2);
+  if(u[0]!=='90'){
+   const m={'86':'You forgot the edge cost. Add 2 for each of the two edges below the 2nd node.',
+   '36':'36 is the old guess. Recalculate it from its children.',
+   '32':'The arc means both children are needed. Add both, each with its edge cost.',
+   '58':'The arc means both children are needed. Add both, each with its edge cost.'};
+   return say(m[u[0]]||'First number: add (child value + 2) for both children joined by the arc.',2);
+  }
+  return say(u[1]==='114'?'114 is only the cost of the A and B option. S takes the smallest of ALL its options.':u[1]==='60'?'60 is the old value of S. One option has changed, so compare all three again.':'The first number is right. For S, rewrite all three options and take the smallest.',2);
+ }
+ if(i===5){
+  const bad=u.filter(x=>'EJKL'.includes(x));
+  if(bad.length)return say(bad.join(', ')+': primitive (double circle) nodes are never expanded.',1);
+  if(u[0]!=='S')return say('Expansion always begins at the start node.',1);
+  if([...u].sort().join()===[...c].sort().join())return say('Right nodes, wrong order. This question wants the order of expansion, not alphabetical order.',1);
+  let k=0;while(k<c.length&&u[k]===c[k])k++;
+  if(k===c.length)return say('You have extra nodes. AO* stops as soon as S is solved.',5);
+  if(k===u.length)return say('Your list stops too early. Continue until S is solved.',k);
+  return say('The first '+k+' are right. Check expansion number '+(k+1)+': follow the blue edges from S, and in an AND pair take the higher value.',k);
+ }
+ if(i===6||i===7){
+  if(u.length!==5)return say('There are 5 expansions, so give exactly 5 numbers.',1);
+  let k=0;while(u[k]===c[k])k++;
+  let t;
+  if(i===6){
+   t=(k===0&&u[0]==='70')||(k===2&&u[2]==='68')?'You used a FINAL value. Use the value at the moment the node was expanded, before its children changed.':'Value number '+(k+1)+' is wrong. Recalculate that node using only the numbers known at that step, adding 2 per edge.';
+  }else{
+   t=k===1&&u[1]==='114'?'114 is one option only. S always takes the smallest of all three options.':'Value number '+(k+1)+' is wrong. After that expansion, write all three options of S and take the smallest.';
+  }
+  return say(t,k+1);
+ }
+ const step=i===1?1:i===4?2:5;
+ if(!extra.length&&!miss.length)return say(u.length>c.length?'You repeated a node. List each node once.':ORDER,step);
+ if(i===1){
+  if(v==='D')return say('D is marked later. Look at the costs right after expanding S.',1);
+  if(u.includes('S'))return say('The question asks for the children of S, so S itself is not included.',1);
+  if(extra.length)return say('Not marked at this point: '+extra.join(', ')+'. Only the cheapest option of S is marked.',1);
+  return say('Look for the arc. In an AND option, all its children are marked together.',1);
+ }
+ if(has(extra,['A','B']))return say('S has moved its mark away from the A and B pair, so those two are not included.',step);
+ if(i===8){
+  if(has(extra,['E','F']))return say('The solution has only what you can REACH from S along blue edges. Can you reach E or F from S?',5);
+  if(miss.includes('S'))return say('The start node is part of the solution too.',5);
+  if(has(miss,['K','L']))return say('Follow each branch all the way down to its double circle.',5);
+ }else if(has(miss,['E','F'])){
+  return say('This is not only what you can reach from S. Marks lower in the graph also remain. Look at every blue edge.',step);
+ }
+ if(extra.length)return say('Check these against the blue edges: '+extra.join(', ')+'.',step);
+ return say('You are missing '+miss.length+' node(s). Trace every blue edge.',step);
+}
+
+function check(i,raw){
+ const v=raw.trim().toUpperCase();
+ if(!v)return {ok:false,t:'Enter an answer first.'};
+ if(!/^[A-Z0-9]+(,[A-Z0-9]+)*$/.test(v))return {ok:false,t:'Format problem: separate items with commas only, with no spaces, dots or brackets.'};
+ if(Q[i].a.includes(v))return {ok:true,t:'Correct!'};
+ return Object.assign({ok:false},diagnose(i,v));
+}
+const right=new Set();
+const score=()=>{$('score').textContent=right.size+' of '+Q.length+' correct';};
+Q.forEach((x,i)=>{
+ const d=document.createElement('div');d.className='q';
+ d.innerHTML='<p></p><small></small><input autocomplete="off" aria-label="Answer to question '+(i+1)+'"><button>Check</button><div class="fb" aria-live="polite"></div>';
+ d.querySelector('p').textContent=(i+1)+'. '+x.q;
+ d.querySelector('small').textContent=x.f;
+ const inp=d.querySelector('input'), fb=d.querySelector('.fb');
+ const run=()=>{
+  const r=check(i,inp.value);
+  r.ok?right.add(i):right.delete(i);score();
+  fb.className='fb '+(r.ok?'ok':'no');fb.textContent=r.ok?r.t:'Not yet. ';
+  if(r.ok)return;
+  const m=document.createElement('span');m.textContent=r.t;fb.append(m);
+  if(r.s!==undefined){const b=document.createElement('button');b.textContent='Show step '+r.s+' in simulation';b.style.display='block';b.style.marginTop='6px';
+   b.onclick=()=>{go(r.s);$('sim').scrollIntoView({behavior:'smooth'});};fb.append(b);}
+ };
+ d.querySelector('button').onclick=run;
+ inp.addEventListener('keydown',e=>{if(e.key==='Enter')run();});
+ inp.addEventListener('input',()=>{fb.textContent='';right.delete(i);score();});
+ $('quiz').append(d);
+});
+</script>
+</body>
+</html>
